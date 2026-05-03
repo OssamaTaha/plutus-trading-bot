@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PLUTUS MONITOR</title>
+    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0a0a12;
+            --text: #00ff9d;
+            --accent: #f0d060;
+            --danger: #ff0040;
+            --card-bg: #1a1a2e;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'VT323', monospace;
+            font-size: 18px;
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+            text-shadow: 0 0 10px #00ff9d40;
+        }
+        * { border-radius: 0 !important; }
+        h1, h2, h3 { color: var(--accent); text-shadow: 0 0 10px #f0d06040; }
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--text);
+            padding: 20px;
+            margin: 10px 0;
+            box-shadow: 0 0 10px #00ff9d40;
+        }
+        button {
+            background: transparent;
+            border: 1px solid var(--text);
+            color: var(--text);
+            padding: 10px 20px;
+            cursor: pointer;
+            font-family: 'VT323', monospace;
+            font-size: 18px;
+        }
+        button:hover { background: var(--text); color: var(--bg); }
+        button.danger { border-color: var(--danger); color: var(--danger); }
+        button.danger:hover { background: var(--danger); color: var(--bg); }
+        table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+        th, td { border: 1px solid var(--text); padding: 8px; text-align: left; }
+        th { background: var(--card-bg); color: var(--accent); }
+        .profit-pos { color: var(--accent); }
+        .profit-neg { color: var(--danger); }
+        .glitch {
+            position: relative;
+        }
+        .glitch::before {
+            content: attr(data-text);
+            position: absolute;
+            left: -2px;
+            text-shadow: 1px 0 #ff0040;
+            animation: glitch-1 2s infinite linear alternate-reverse;
+        }
+        @keyframes glitch-1 {
+            0% { clip-path: inset(20% 0 60% 0); }
+            100% { clip-path: inset(60% 0 10% 0); }
+        }
+    </style>
+</head>
+<body>
+    <h1 class="glitch" data-text="PLUTUS MONITOR">PLUTUS MONITOR</h1>
+    
+    <div id="status-card" class="card">
+        <h2>Agent Status</h2>
+        <div id="status-content">Loading...</div>
+    </div>
+
+    <div class="card">
+        <button onclick="controlAgent('start')">START AGENT</button>
+        <button class="danger" onclick="controlAgent('stop')">STOP AGENT</button>
+        <button onclick="runBacktest()">RUN BACKTEST</button>
+    </div>
+
+    <div id="backtest-card" class="card">
+        <h2>Backtest Results</h2>
+        <div id="backtest-content">Loading...</div>
+    </div>
+
+    <div id="trades-card" class="card">
+        <h2>Recent Trades</h2>
+        <div id="trades-content">Loading...</div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://157.173.116.23:8012';
+
+        async function fetchData() {
+            try {
+                const [statusRes, backtestRes, tradesRes] = await Promise.all([
+                    fetch(`${API_BASE}/status`),
+                    fetch(`${API_BASE}/backtest`),
+                    fetch(`${API_BASE}/trades?limit=10`)
+                ]);
+                const status = await statusRes.json();
+                const backtest = await backtestRes.json();
+                const trades = await tradesRes.json();
+                
+                renderStatus(status);
+                renderBacktest(backtest);
+                renderTrades(trades);
+            } catch (e) {
+                console.error('Fetch error:', e);
+            }
+        }
+
+        function renderStatus(data) {
+            if (!data) return;
+            document.getElementById('status-content').innerHTML = `
+                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
+                    <div><strong>Status:</strong> ${data.status.toUpperCase()}</div>
+                    <div><strong>Capital:</strong> $${data.capital}</div>
+                    <div><strong>Daily Profit:</strong> 
+                        <span class="${data.daily_profit >= 0 ? 'profit-pos' : 'profit-neg'}">
+                            $${data.daily_profit.toFixed(2)}
+                        </span>
+                    </div>
+                    <div><strong>Target:</strong> $${data.daily_target}</div>
+                    <div><strong>Trades Today:</strong> ${data.trades_today}</div>
+                    <div><strong>Win Rate:</strong> ${data.win_rate.toFixed(2)}%</div>
+                </div>
+            `;
+        }
+
+        function renderBacktest(data) {
+            if (!data || data.error) {
+                document.getElementById('backtest-content').innerHTML = 'No backtest results yet.';
+                return;
+            }
+            document.getElementById('backtest-content').innerHTML = `
+                <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 10px;">
+                    <div><strong>Symbol:</strong> ${data.symbol}</div>
+                    <div><strong>Total Profit:</strong> 
+                        <span class="${data.total_profit >= 0 ? 'profit-pos' : 'profit-neg'}">
+                            $${data.total_profit.toFixed(2)}
+                        </span>
+                    </div>
+                    <div><strong>Avg Daily:</strong> $${data.avg_daily_profit.toFixed(2)}</div>
+                    <div><strong>Win Rate:</strong> ${data.win_rate.toFixed(2)}%</div>
+                    <div><strong>Total Trades:</strong> ${data.total_trades}</div>
+                    <div><strong>Max Drawdown:</strong> 
+                        <span class="profit-neg">$${data.max_drawdown.toFixed(2)}</span>
+                    </div>
+                    <div><strong>Target Met:</strong> ${data.daily_target_met ? '✅ YES' : '❌ NO'}</div>
+                </div>
+            `;
+        }
+
+        function renderTrades(trades) {
+            if (!trades || trades.length === 0) {
+                document.getElementById('trades-content').innerHTML = 'No trades yet.';
+                return;
+            }
+            let html = `<table><thead><tr>
+                <th>Symbol</th><th>Entry</th><th>Exit</th><th>Profit</th><th>Reason</th>
+            </tr></thead><tbody>`;
+            trades.forEach(t => {
+                html += `<tr>
+                    <td>${t.symbol}</td>
+                    <td>$${t.entry.toFixed(2)}</td>
+                    <td>$${t.exit.toFixed(2)}</td>
+                    <td class="${t.profit >= 0 ? 'profit-pos' : 'profit-neg'}">$${t.profit.toFixed(2)}</td>
+                    <td>${t.reason}</td>
+                </tr>`;
+            });
+            html += '</tbody></table>';
+            document.getElementById('trades-content').innerHTML = html;
+        }
+
+        async function controlAgent(action) {
+            try {
+                await fetch(`${API_BASE}/${action}`, { method: 'POST' });
+                setTimeout(fetchData, 1000);
+            } catch (e) { console.error(`${action} error:`, e); }
+        }
+
+        async function runBacktest() {
+            const symbol = prompt('Enter symbol (e.g., BTCUSDT):', 'BTCUSDT');
+            if (!symbol) return;
+            try {
+                await fetch(`${API_BASE}/backtest/run?symbol=${symbol}&days=30`, { method: 'POST' });
+                alert('Backtest started!');
+                setTimeout(fetchData, 5000);
+            } catch (e) { console.error('Backtest error:', e); }
+        }
+
+        // Initial load + auto-refresh
+        fetchData();
+        setInterval(fetchData, 5000);
+    </script>
+</body>
+</html>
